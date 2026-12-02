@@ -174,58 +174,96 @@ export class SsaiService {
   }
 
 
+  
   // Оновити будь-які поля засідання
   async updateSession(
     id: string,
     data: UpdateSsaiSessionDto,
   ): Promise<SsaiSession> {
-    const session = await this.getSessionById(id);
-
-    // Оновлюємо звичайні поля, якщо вони передані
-    if (data.date !== undefined) {
-      session.date = data.date;
+    if (!mongoose.isValidObjectId(id)) {
+      throw new BadRequestException('Invalid session ID');
     }
 
-    // Оновлюємо час засідання
-  if (data.time !== undefined) {
-    session.time = data.time;
-  }
+    const updates: Record<string, unknown> = {};
+
+    // Звичайні поля
+    if (data.date !== undefined) {
+      updates.date = data.date;
+    }
+
+    if (data.time !== undefined) {
+      updates.time = data.time;
+    }
 
     if (data.orderInMonth !== undefined) {
-      session.orderInMonth = data.orderInMonth;
+      updates.orderInMonth = data.orderInMonth;
     }
 
     if (data.completed !== undefined) {
-      session.completed = data.completed;
+      updates.completed = data.completed;
     }
 
     if (data.link !== undefined) {
-      session.link = data.link;
+      updates.link = data.link;
     }
 
     if (data.photos !== undefined) {
-      session.photos = data.photos;
+      updates.photos = data.photos;
     }
 
-    // Оновлюємо вкладені двомовні поля
-    // без втрати значень, які не передані
-    if (data.translates !== undefined) {
-      const previous = session.translates;
+    // Українська версія
+    if (data.translates?.uk) {
+      const uk = data.translates.uk;
 
-      session.set('translates', {
-        uk: {
-          ...previous.uk,
-          ...data.translates.uk,
-        },
-        en: {
-          ...previous.en,
-          ...data.translates.en,
-        },
-      });
+      if (uk.title !== undefined) {
+        updates['translates.uk.title'] = uk.title;
+      }
+
+      if (uk.speakers !== undefined) {
+        updates['translates.uk.speakers'] = uk.speakers;
+      }
+
+      if (uk.summary !== undefined) {
+        updates['translates.uk.summary'] = uk.summary;
+      }
     }
 
-    return session.save();
+    // Англійська версія
+    if (data.translates?.en) {
+      const en = data.translates.en;
+
+      if (en.title !== undefined) {
+        updates['translates.en.title'] = en.title;
+      }
+
+      if (en.speakers !== undefined) {
+        updates['translates.en.speakers'] = en.speakers;
+      }
+
+      if (en.summary !== undefined) {
+        updates['translates.en.summary'] = en.summary;
+      }
+    }
+
+    // Оновлюємо лише передані поля
+    const updated = await this.sessionModel
+      .findByIdAndUpdate(
+        id,
+        { $set: updates },
+        {
+          new: true,
+          runValidators: true,
+        },
+      )
+      .exec();
+
+    if (!updated) {
+      throw new NotFoundException('Session not found');
+    }
+
+    return updated;
   }
+
 
   // Видалити засідання
   async deleteSession(id: string): Promise<SsaiSession> {
